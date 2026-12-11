@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Учебный трекер</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/auth.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <strong>Учебный трекер</strong>
+    {{if .Name}}
+    <div class="account">
+      <span>{{.Name}}</span>
+      <form method="post" action="/logout">
+        <button class="secondary" type="submit">Выйти</button>
+      </form>
+    </div>
+    {{end}}
+  </header>
+
+  <main>
+    {{if .Name}}
+    <section>
+      <h1>Мои задачи</h1>
+      <div class="workspace">
+        <section class="panel">
+          <h2>Новая задача</h2>
+          <form method="post" action="/tasks">
+            <label>Название
+              <input name="title" maxlength="100" required placeholder="Подготовить доклад" value="{{.NewTask.Title}}">
+            </label>
+            <label>Предмет
+              <input name="subject" maxlength="60" required placeholder="История" value="{{.NewTask.Subject}}">
+            </label>
+            <label>Дедлайн (необязательно)
+              <input name="dueDate" type="date" value="{{.NewTask.DueDate}}">
+            </label>
+            <button type="submit">Добавить задачу</button>
+          </form>
+          {{if .FormError}}<p class="notice" role="alert">{{.FormError}}</p>{{end}}
+          {{if .JustSaved}}<p class="notice" role="status">Задача сохранена.</p>{{end}}
+        </section>
+
+        <section class="panel">
+          <h2>Список задач</h2>
+          <div id="task-list">{{template "tasks" .}}</div>
+        </section>
+      </div>
+    </section>
+    {{else}}
+    <section class="panel login">
+      <h1>Вход в трекер</h1>
+      <p>Войди, чтобы добавлять учебные задачи и видеть свой список.</p>
+      <div class="providers">
+        <button id="google" type="button" disabled>Войти через Google</button>
+        <button id="github" class="secondary" type="button" disabled>Войти через GitHub</button>
+      </div>
+      <p id="login-status" class="notice" role="status">Подключаемся к Firebase…</p>
+      <noscript><p>Для окна входа нужен JavaScript.</p></noscript>
+    </section>
+    {{end}}
+  </main>
+</body>
+</html>
+
+{{define "tasks"}}
+{{if .ListError}}
+  <p class="notice" role="status">{{.ListError}}</p>
+{{else if .Tasks}}
+  <ul class="task-list">
+    {{range .Tasks}}
+    <li>
+      <strong>{{.Title}}</strong>
+      <p>{{.Subject}}{{if .DueDate}} · до {{displayDate .DueDate}}{{end}}</p>
+    </li>
+    {{end}}
+  </ul>
+{{else}}
+  <p class="notice">Учебных задач пока нет.</p>
+{{end}}
+{{end}}
