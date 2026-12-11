@@ -1,0 +1,65 @@
+name: Check and deploy site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Test and build
+        run: |
+          go test ./...
+          go vet ./...
+          go build -o "$RUNNER_TEMP/study-tracker" .
+
+      - name: Start server and check the page
+        shell: bash
+        run: |
+          PORT=18080 "$RUNNER_TEMP/study-tracker" > "$RUNNER_TEMP/study-tracker.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+
+          base_url=http://127.0.0.1:18080
+          if ! curl --fail --silent --show-error --retry 5 --retry-connrefused \
+            --retry-delay 1 --max-time 5 "$base_url/" --output "$RUNNER_TEMP/page.html"; then
+            cat "$RUNNER_TEMP/study-tracker.log"
+            exit 1
+          fi
+          grep -Fq 'Войти через Google' "$RUNNER_TEMP/page.html"
+          grep -Fq 'Войти через GitHub' "$RUNNER_TEMP/page.html"
+          curl --fail --silent --show-error "$base_url/auth.js" --output /dev/null
+
+      - name: Request deployment on Render
+        if: github.ref == 'refs/heads/main'
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        shell: bash
+        run: |
+          if [[ -z "$RENDER_DEPLOY_HOOK_URL" ]]; then
+            echo "Render deploy skipped. Set the RENDER_DEPLOY_HOOK_URL repository secret to enable it." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 30 \
+            --request POST --output /dev/null \
+            --url "${RENDER_DEPLOY_HOOK_URL}&ref=${GITHUB_SHA}"
+          echo "Render accepted the deploy request for \`${GITHUB_SHA}\`." >> "$GITHUB_STEP_SUMMARY"

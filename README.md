@@ -10,7 +10,18 @@
 go run .
 ```
 
-Открой [localhost:8000](http://localhost:8000/). Сервер слушает только локальный адрес. Если демонстрируешь проект удалённо, нужен хостинг, который запускает Go-приложения.
+Открой [localhost:8000](http://localhost:8000/). По умолчанию сервер слушает только локальный адрес. На хостинге с HTTPS-прокси сервер слушает порт из переменной `PORT`.
+
+## Деплой после пуша
+
+При пуше в `main` GitHub Actions запускает тесты, собирает и поднимает Go-сервер и проверяет страницу входа. Для публикации после успешных проверок:
+
+1. Создай Web Service в [Render](https://dashboard.render.com/) из репозитория `mindcapp/study-tracker`, выбери ветку `main` и среду **Go**. В **Build Command** укажи `go build -o study-tracker .`, в **Start Command** — `./study-tracker`. Отключи **Auto-Deploy**, чтобы обновления запускались после проверок GitHub Actions.
+2. Скопируй **Deploy Hook** из настроек сервиса. В GitHub открой **Settings → Secrets and variables → Actions → New repository secret** и сохрани ссылку под именем `RENDER_DEPLOY_HOOK_URL`.
+3. Добавь полученный домен `*.onrender.com` (конкретное имя сервиса, без `https://`) в **Firebase Authentication → Settings → Authorized domains**.
+4. Запусти **Check and deploy site** во вкладке **Actions** через **Run workflow** или запушь коммит. Actions отправит запрос на публикацию проверенного коммита, а результат деплоя появится в Render.
+
+[Инструкция Render по Deploy Hook](https://render.com/docs/deploy-hooks)
 
 ## Настройки Firebase
 

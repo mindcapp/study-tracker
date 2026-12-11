@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -31,9 +32,10 @@ type session struct {
 }
 
 type server struct {
-	firebase firebase
-	page     *template.Template
-	sessions sync.Map
+	firebase      firebase
+	page          *template.Template
+	sessions      sync.Map
+	secureCookies bool
 }
 
 type pageData struct {
@@ -78,10 +80,10 @@ func (s *server) currentSession(r *http.Request) (session, bool) {
 	return value.(session), true
 }
 
-func setSessionCookie(w http.ResponseWriter, r *http.Request, id string, maxAge int) {
+func (s *server) setSessionCookie(w http.ResponseWriter, r *http.Request, id string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookie, Value: id, Path: "/", MaxAge: maxAge,
-		HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode,
+		HttpOnly: true, Secure: s.secureCookies || r.TLS != nil, SameSite: http.SameSiteLaxMode,
 	})
 }
 
@@ -104,13 +106,13 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	s.endSession(r)
 	s.sessions.Store(id, session{user: user, token: payload.IDToken})
 	time.AfterFunc(sessionTTL, func() { s.sessions.Delete(id) })
-	setSessionCookie(w, r, id, int(sessionTTL.Seconds()))
+	s.setSessionCookie(w, r, id, int(sessionTTL.Seconds()))
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 	s.endSession(r)
-	setSessionCookie(w, r, "", -1)
+	s.setSessionCookie(w, r, "", -1)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -241,11 +243,15 @@ func main() {
 		accountURL:  "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + url.QueryEscape(config.APIKey),
 		databaseURL: config.DatabaseURL,
 	})
-	const address = "localhost:8000"
+	address := "localhost:8000"
+	if port := os.Getenv("PORT"); port != "" {
+		address = "0.0.0.0:" + port
+		app.secureCookies = true
+	}
 	httpServer := &http.Server{
 		Addr: address, Handler: app.routes(), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second,
 	}
-	fmt.Printf("Учебный трекер доступен по адресу http://%s/\n", address)
+	fmt.Printf("Учебный трекер слушает %s\n", address)
 	log.Fatal(httpServer.ListenAndServe())
 }
